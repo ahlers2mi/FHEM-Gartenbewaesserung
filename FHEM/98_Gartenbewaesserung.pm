@@ -13,6 +13,21 @@
 #
 ##############################################################################
 #
+# 1.0.98 - 2026-12-12  Sammel-Ueberwachung (rainCollectionAlert) meldete trotz
+#                      disable 1 bzw. harvest 0. CheckRainCollection und
+#                      RainCollectionTimeout fragten beides nicht ab: nach einem
+#                      FHEM-Neustart wurde die Pruefung beim ersten Regenwert
+#                      scharf gestellt und rainCollectionCheckDelay spaeter kam
+#                      "Regenwasser-Sammlung pruefen" - obwohl gar nicht
+#                      gesammelt wird und Fass/IBC deshalb nichts melden koennen.
+#                      Nachweis: 12.12.2026, Neustart 12:37, Meldung 15:37
+#                      (Delay 180 min, 9,22 mm seit letzter Fuellung, disable 1
+#                      und harvest 0 seit 24./30.10.). Jetzt steigen beide
+#                      Funktionen aus, wenn das Modul abgeschaltet ist oder das
+#                      automatische Sammeln ruht; ein bereits laufender
+#                      Pruef-Timer loest dann ebenfalls nichts mehr aus.
+#                      rainSinceFill_mm zaehlt unveraendert weiter.
+#
 # 1.0.97 - 2026-10-30  Neues Attribut harvest (Standard 1). harvest 0 haelt
 #                      nur das AUTOMATISCHE Sammeln an: alle vier Stellen, an
 #                      denen das Modul den IBC von sich aus fuellt (Fass voll
@@ -8125,6 +8140,8 @@ sub Gartenbewaesserung_CheckRainCollection {
 
     my $checkAmount = AttrVal($name, "rainCollectionCheckAmount", 0);
     return if($checkAmount <= 0);                 # feature disabled
+    # v1.0.98: Wer nicht sammelt, kann keine Fuellstands-Reaktion erwarten.
+    return if(IsDisabled($name) || !AttrVal($name, "harvest", 1));
     return if($hash->{HELPER}{rainCollectionArmed});
 
     my $sinceFill = ReadingsVal($name, "rainSinceFill_mm", 0);
@@ -8154,6 +8171,8 @@ sub Gartenbewaesserung_RainCollectionTimeout {
 
     my $checkAmount = AttrVal($name, "rainCollectionCheckAmount", 0);
     return if($checkAmount <= 0);
+    # v1.0.98: zwischen Scharfstellen und Ablauf abgeschaltet -> kein Alarm.
+    return if(IsDisabled($name) || !AttrVal($name, "harvest", 1));
 
     my $sinceFill = ReadingsVal($name, "rainSinceFill_mm", 0);
     if($sinceFill >= $checkAmount && ReadingsVal($name, "ibcFull", "no") ne "yes") {
@@ -8870,7 +8889,8 @@ sub Gartenbewaesserung_UpdateNotifyDev {
             Füllstands-Reaktion zeigen (<code>barrelFull:yes</code> bei Regen, <code>ibcFull:yes</code>
             oder <code>ibcEmpty:no</code>), wird <code>rainCollectionAlert</code> auf <code>yes</code>
             gesetzt (Hinweis auf verstopften Zulauf/Dachrinne/Filter). Ist der IBC bereits voll,
-            wird kein Alarm ausgelöst.
+            wird kein Alarm ausgelöst. Bei <code>disable 1</code> oder <code>harvest 0</code> ruht
+            die Überwachung (ab v1.0.98).
         </li>
         <li><a id="Gartenbewaesserung-attr-ibcFillRainAmount"></a>
             <b>ibcFillRainAmount</b><br>

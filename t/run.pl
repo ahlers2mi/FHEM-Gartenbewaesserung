@@ -1757,6 +1757,42 @@ scenario("RRR harvest 0: kein automatisches Sammeln, Hand-Betrieb bleibt (v1.0.9
     is(relay("POWER6"), "ON", "RRR harvest 1: volles Fass fuellt den IBC wie bisher");
 }
 
+scenario("SSS Sammel-Ueberwachung ruht bei disable 1 und harvest 0 (v1.0.98)");
+{
+    my %w = (rainCollectionCheckAmount => 8, rainCollectionCheckDelay => 180);
+
+    # Gegenprobe zuerst: eingeschaltet meldet die Ueberwachung wie bisher.
+    my $h = build(attr => { %w });
+    main::readingsSingleUpdate($h, "rainSinceFill_mm", "9.22", 0);
+    Gartenbewaesserung_CheckRainCollection($h);
+    main::advance(181 * 60);
+    is(rd("rainCollectionAlert"), "yes", "SSS eingeschaltet: 9,22 mm ohne Fuellung -> Alarm");
+
+    # disable 1: wird gar nicht erst scharf gestellt.
+    $h = build(attr => { %w, disable => 1 });
+    main::readingsSingleUpdate($h, "rainSinceFill_mm", "9.22", 0);
+    Gartenbewaesserung_CheckRainCollection($h);
+    ok_true(!$h->{HELPER}{rainCollectionArmed}, "SSS disable 1: Pruefung wird nicht scharf gestellt");
+    main::advance(181 * 60);
+    ok_true(rd("rainCollectionAlert") ne "yes", "SSS disable 1: kein Alarm");
+
+    # harvest 0: dasselbe.
+    $h = build(attr => { %w, harvest => 0 });
+    main::readingsSingleUpdate($h, "rainSinceFill_mm", "9.22", 0);
+    Gartenbewaesserung_CheckRainCollection($h);
+    main::advance(181 * 60);
+    ok_true(rd("rainCollectionAlert") ne "yes", "SSS harvest 0: kein Alarm");
+
+    # Scharf gestellt, dann abgeschaltet: der laufende Timer loest nichts aus.
+    $h = build(attr => { %w });
+    main::readingsSingleUpdate($h, "rainSinceFill_mm", "9.22", 0);
+    Gartenbewaesserung_CheckRainCollection($h);
+    ok_true(!!$h->{HELPER}{rainCollectionArmed}, "SSS scharf gestellt, solange eingeschaltet");
+    $attr{bw}{disable} = 1;
+    main::advance(181 * 60);
+    ok_true(rd("rainCollectionAlert") ne "yes", "SSS danach disable 1: Ablauf ohne Alarm");
+}
+
 print "\n";
 printf("%d ok, %d fehlgeschlagen\n", $ok, $fail);
 exit($fail ? 1 : 0);
